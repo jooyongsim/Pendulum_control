@@ -48,10 +48,13 @@ G = 9.80665
 class PendulumParams:
     """Identified pendulum model. Defaults are the values from the 60 s logs."""
 
-    wn: float = 7.508            # rad/s   natural frequency
-    zeta: float = 0.010629       # -       damping ratio
-    coulomb_dps: float = 3.149   # deg/s   amplitude lost per second to dry friction
-    arm_radius_m: float = 0.085  # m       NOT identified -- measure it
+    wn: float = 7.500            # rad/s   natural frequency
+    zeta: float = 0.0281         # -       damping ratio
+    coulomb_dps: float = 1.599   # deg/s   amplitude lost per second to dry friction
+    arm_radius_m: float = 0.120  # m       measured (ruler); accel_openloop_test.py fit: 0.122 m
+    # 2026-12-04 consolidated re-id, data/encoder_log_*.csv with the large-angle
+    # (>=76 deg release) runs moved to data/excluded_bigangle_*.csv -- see
+    # docs/pendulum_model_identification.md section 9.
 
     @property
     def sigma(self):

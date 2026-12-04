@@ -269,3 +269,73 @@ python pendulum_model_id.py --no-plots
 > scipy 빌드에서 bounded 경로가 LAPACK `_compute_lwork` 안에서 프로세스를 죽인다
 > (Windows fatal exception `0xc06d007f`). 앞서 설명한 대로 $\sigma$ 스캔 + 닫힌 형태
 > 최소제곱으로 대체했으므로 numpy만 있으면 동작한다.
+
+---
+
+## 9. 2026-12-04 재검증 — 큰 각도 릴리스 오염 문제와 $b$ 측정
+
+**문제**: 기본 글롭 `data/encoder_log_*.csv`에 `encoder_log_20260922_160927.csv`,
+`encoder_log_20260922_161218.csv` (76–113° 릴리스)가 섞여 있어, 통합 모델이
+$\zeta=0.059$, 건마찰 부호 역전(-6~-9 deg/s)으로 오염되어 있었다. 큰 각도에서는
+공기저항(속도 제곱 항)이 지배적이 되어, 점성+쿨롱 선형 모델(이 문서의 식)로는
+맞지 않는다 — `envelope_decay`가 억지로 맞추면서 $\sigma$가 커지고 쿨롱 항이
+음수로 튄다. 검증 RMS도 전체 글롭 기준 29.8°까지 벌어졌었다.
+
+**재측정**: `swing-up/freeswing_capture.py`로 새로 자유 진동을 떴다. 여러 번
+손으로 다시 잡았다 놓은 기록은 다시 이 문제를 재현했고(세 릴리스 모두
+107–116°, $\zeta=0.157$), **한 번 크게 놓고 끝까지 자연 감쇠하도록 둔 기록**
+(`encoder_log_20261204_161139_freeswing.csv`, 100°→1°)이 가장 깨끗했다:
+
+| 항목 | 값 | 참고값 |
+| --- | --- | --- |
+| $\omega_0$ | 7.518 rad/s | 7.499 |
+| $\zeta$ | 0.0154 | 0.0117 |
+| $F_c$ | 1.67 deg/s | 2.7 |
+| $R^2$(envelope) | 0.9954 | — |
+| 검증 RMS(전체 피크) | 7.35° | — |
+| 검증 RMS(50° 미만) | 6.58° | — |
+| 주파수 오차 | -0.73 % | — |
+
+**$b$ 측정** (`swing-up/accel_openloop_test.py`, $\pm2000\ \mathrm{pps}^2$ 펄스):
+
+| 항목 | 값 |
+| --- | --- |
+| $b$ (피팅) | +0.700 |
+| 피팅 RMS | 1.56° |
+| $r$ 역산 | 122 mm (자로 잰 값 120 mm) |
+| 결합 부호 | Lec01 모델과 동일 (반전 불필요) |
+
+**0.1 s / 0.25 s 선행 예측 오차** (`step1_horizon_validation.py`, 100° 릴리스 전체 구간):
+
+| 지평선 | RMS | max |
+| --- | --- | --- |
+| 0.1 s | 10.65° | 59.6° |
+| 0.25 s | 19.03° | 99.9° |
+
+큰 오차는 대부분 저속 구간(반환점 근처, 속도≈0)에서의 위상 민감도 때문이며,
+진폭이 클수록(≈100°) 위상이 더 빨리 벌어진다.
+
+**조치**: 76° 이상 릴리스로 확인된 오염 로그 3개를 기본 글롭에서 빠지도록
+`data/excluded_bigangle_*.csv`로 이름을 바꿨다(`encoder_log_*.csv` 패턴에 안 걸림):
+`excluded_bigangle_20260922_160927.csv`, `excluded_bigangle_20260922_161218.csv`,
+`excluded_bigangle_20261204_161000_freeswing.csv`. `daeun/plant_local.py`도 같은
+기본 글롭(`../data/encoder_log_*.csv`)을 쓰므로 자동으로 혜택을 받는다.
+
+이후 `python pendulum_model_id.py`(기본 글롭, 남은 15개 결 run)로 다시 합산한 값:
+
+| 항목 | 값 | 참고값 |
+| --- | --- | --- |
+| $\omega_0$ | 7.500 rad/s | 7.499 |
+| $\zeta$ | 0.0281 | 0.0117 |
+| $F_c$ | 1.60 deg/s | 2.7 |
+| $R^2$(envelope) | 0.9908 | — |
+
+가장 큰 릴리스(100°) 하나에 대해 순방향 검증하면 RMS 20.3°로, 그 한 run만 따로
+맞춘 경우(7.35°, 위 표)보다 나쁘다 — 여러 run을 평균하면 자기일관성은 떨어지지만
+어느 한 run에도 과적합되지 않는다는 트레이드오프이며, 제어 설계(2단계)에는 이
+통합값을 쓴다.
+
+**반영**: `pendulum_sim.py`의 `PendulumParams` 기본값을 위 통합 재측정치로 갱신했다
+(`wn=7.500, zeta=0.0281, coulomb_dps=1.599, arm_radius_m=0.120`).
+`pendulum_model_id.png` / `pendulum_model_validation.png`는 제외 후 기본 글롭으로
+재생성했다.

@@ -55,7 +55,7 @@ static const unsigned int MOTOR_TVAL_MA = 800;
 // static const unsigned int MOTOR_DECEL_PPS2 = 6000;
 
 static const unsigned int MOTOR_MAX_SPEED_PPS = 4000;
-static const unsigned int MOTOR_MIN_SPEED_PPS = 30;
+static const unsigned int MOTOR_MIN_SPEED_PPS = 300;
 static const unsigned int MOTOR_ACCEL_PPS2 = 10000;
 static const unsigned int MOTOR_DECEL_PPS2 = 10000;
 
@@ -296,12 +296,15 @@ void setup() {
   ctrl.init(Serial, CTRL_DEBUG);
 
   encoder = new RotaryEncoder(ENC_A_PIN, ENC_B_PIN, RotaryEncoder::LatchMode::TWO03);
-  attachInterrupt(digitalPinToInterrupt(ENC_A_PIN), encoderISR, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(ENC_B_PIN), encoderISR, CHANGE);
 
   stepper = new L6474(
       STP_FLAG_IRQ_PIN, STP_STBY_RST_PIN, STP_DIR_PIN, STP_PWM_PIN,
       STP_SPI_CS_PIN, &dev_spi);
+
+  // Attach the error handler BEFORE init(). The library's default handler calls
+  // exit(), which halts the MCU: the board then stops answering the host, LED
+  // steady and serial silent, which looks exactly like a dead link.
+  stepper->attach_error_handler(&driverErrorHandler);
 
   if (stepper->init(&stepper_config) != COMPONENT_OK) {
     // Do not enter the JSON protocol if motor initialization failed.
@@ -311,7 +314,12 @@ void setup() {
     }
   }
 
-  stepper->attach_error_handler(&driverErrorHandler);
+  // Encoder interrupts are attached only now: a pendulum that is swinging during
+  // boot fires them inside init()'s SPI transfers, which is how a hanging board
+  // used to happen at random.
+  attachInterrupt(digitalPinToInterrupt(ENC_A_PIN), encoderISR, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(ENC_B_PIN), encoderISR, CHANGE);
+
   stepper->attach_flag_irq(&stepperISR);
   stepper->enable_flag_irq();
   stepper->set_home();
