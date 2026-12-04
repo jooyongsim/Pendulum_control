@@ -83,3 +83,10 @@ to catch. The pumping saturates all the way up (the energy error is ~−113 at t
 bottom), so the arrival speed is not controlled. `--ke` enables an energy-scaled
 push that eases off near the top; it is off by default and needs repeated runs to
 tune, since single attempts vary too much to compare.
+
+**2026-12-04**: `--pump 0.3` (default 0.20) caught consistently in 3.7-8.5 s on
+this rig, vs. 18-20+ s (or no catch at all) at the default -- worth trying first
+before `--ke`. Do **not** raise `MOTOR_ACCEL_PPS2`/`MOTOR_DECEL_PPS2` past the
+compiled-in 10000: 40000 tripped the L6474 into an overcurrent fault mid-run
+(serial communication died, board needed a replug). `MOTOR_MAX_SPEED_PPS=4000`
+is correct as-is -- it is exactly the firmware's 7.85 rad/s velocity limit.
